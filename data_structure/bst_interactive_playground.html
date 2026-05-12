@@ -1,0 +1,278 @@
+
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:var(--font-sans)}
+.wrap{padding:1rem 0}
+.controls{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:1rem;align-items:center}
+.controls input{width:80px;text-align:center}
+.btn{padding:6px 14px;border-radius:var(--border-radius-md);border:0.5px solid var(--color-border-secondary);background:var(--color-background-primary);color:var(--color-text-primary);font-size:13px;cursor:pointer;transition:background 0.15s}
+.btn:hover{background:var(--color-background-secondary)}
+.btn.active{background:#185FA5;color:#fff;border-color:#185FA5}
+.btn.danger{border-color:#A32D2D;color:#A32D2D}
+.btn.danger:hover{background:#FCEBEB}
+.info-bar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:0.75rem;align-items:center}
+.badge{font-size:12px;padding:3px 10px;border-radius:20px;border:0.5px solid var(--color-border-tertiary);color:var(--color-text-secondary)}
+.legend{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:0.5rem}
+.leg-item{display:flex;align-items:center;gap:5px;font-size:12px;color:var(--color-text-secondary)}
+.leg-dot{width:12px;height:12px;border-radius:50%}
+.canvas-wrap{border:0.5px solid var(--color-border-tertiary);border-radius:var(--border-radius-lg);background:var(--color-background-secondary);overflow:hidden}
+svg{display:block;width:100%}
+.log{margin-top:0.75rem;font-size:13px;color:var(--color-text-secondary);min-height:22px;padding:6px 10px;border-radius:var(--border-radius-md);background:var(--color-background-secondary);border:0.5px solid var(--color-border-tertiary)}
+.traversal-out{margin-top:0.5rem;font-size:13px;color:var(--color-text-primary);padding:6px 10px;border-radius:var(--border-radius-md);background:var(--color-background-secondary);border:0.5px solid var(--color-border-tertiary);display:none;font-family:var(--font-mono)}
+</style>
+
+<div class="wrap">
+  <h2 class="sr-only">Interactive Binary Search Tree Playground</h2>
+
+  <div class="controls">
+    <input type="number" id="val-input" placeholder="value" min="-99" max="999" />
+    <button class="btn" onclick="doInsert()">Insert</button>
+    <button class="btn danger" onclick="doDelete()">Delete</button>
+    <button class="btn" onclick="doSearch()">Search</button>
+    <span style="color:var(--color-border-secondary);font-size:18px">|</span>
+    <button class="btn" id="btn-in" onclick="doTraversal('inorder')">In-order</button>
+    <button class="btn" id="btn-pre" onclick="doTraversal('preorder')">Pre-order</button>
+    <button class="btn" id="btn-post" onclick="doTraversal('postorder')">Post-order</button>
+    <button class="btn" id="btn-bfs" onclick="doTraversal('bfs')">BFS</button>
+    <span style="color:var(--color-border-secondary);font-size:18px">|</span>
+    <button class="btn danger" onclick="clearTree()">Clear</button>
+  </div>
+
+  <div class="info-bar">
+    <span class="badge">Nodes: <b id="node-count">0</b></span>
+    <span class="badge">Height: <b id="tree-height">0</b></span>
+    <span class="badge">Min: <b id="tree-min">—</b></span>
+    <span class="badge">Max: <b id="tree-max">—</b></span>
+  </div>
+
+  <div class="legend">
+    <div class="leg-item"><div class="leg-dot" style="background:#185FA5"></div>Normal node</div>
+    <div class="leg-item"><div class="leg-dot" style="background:#1D9E75"></div>Highlighted / found</div>
+    <div class="leg-item"><div class="leg-dot" style="background:#D85A30"></div>Visited (traversal)</div>
+    <div class="leg-item"><div class="leg-dot" style="background:#BA7517"></div>Searching path</div>
+  </div>
+
+  <div class="canvas-wrap">
+    <svg id="tree-svg" viewBox="0 0 680 400" height="400"></svg>
+  </div>
+
+  <div class="log" id="log-msg">Insert a value to get started. Try: 50, 30, 70, 20, 40</div>
+  <div class="traversal-out" id="traversal-out"></div>
+</div>
+
+<script>
+const svg = document.getElementById('tree-svg');
+const W = 680, H = 400;
+let root = null;
+let highlightSet = new Set();
+let visitedSet = new Set();
+let searchPath = new Set();
+let animTimer = null;
+
+class Node {
+  constructor(val){ this.val=val; this.left=null; this.right=null; this.id=Math.random().toString(36).slice(2); }
+}
+
+function insert(node, val){
+  if(!node) return new Node(val);
+  if(val < node.val) node.left = insert(node.left, val);
+  else if(val > node.val) node.right = insert(node.right, val);
+  return node;
+}
+
+function deleteNode(node, val){
+  if(!node) return null;
+  if(val < node.val){ node.left = deleteNode(node.left, val); }
+  else if(val > node.val){ node.right = deleteNode(node.right, val); }
+  else {
+    if(!node.left) return node.right;
+    if(!node.right) return node.left;
+    let min = node.right;
+    while(min.left) min = min.left;
+    node.val = min.val;
+    node.right = deleteNode(node.right, min.val);
+  }
+  return node;
+}
+
+function searchPath$(node, val, path=[]){
+  if(!node) return null;
+  path.push(node.id);
+  if(val === node.val) return path;
+  if(val < node.val) return searchPath$(node.left, val, path);
+  return searchPath$(node.right, val, path);
+}
+
+function getHeight(node){ if(!node)return 0; return 1+Math.max(getHeight(node.left),getHeight(node.right)); }
+function getMin(node){ if(!node)return null; while(node.left)node=node.left; return node.val; }
+function getMax(node){ if(!node)return null; while(node.right)node=node.right; return node.val; }
+function countNodes(node){ if(!node)return 0; return 1+countNodes(node.left)+countNodes(node.right); }
+
+function inorder(node, res=[]){ if(!node)return res; inorder(node.left,res); res.push(node); inorder(node.right,res); return res; }
+function preorder(node, res=[]){ if(!node)return res; res.push(node); preorder(node.left,res); preorder(node.right,res); return res; }
+function postorder(node, res=[]){ if(!node)return res; postorder(node.left,res); postorder(node.right,res); res.push(node); return res; }
+function bfs(node){ if(!node)return []; let q=[node],res=[]; while(q.length){let n=q.shift();res.push(n);if(n.left)q.push(n.left);if(n.right)q.push(n.right);} return res; }
+
+function layoutTree(node, x, y, spread){
+  if(!node) return [];
+  let nodes = [{node, x, y}];
+  let next = spread/2;
+  if(node.left) nodes = nodes.concat(layoutTree(node.left, x-spread, y+70, next));
+  if(node.right) nodes = nodes.concat(layoutTree(node.right, x+spread, y+70, next));
+  return nodes;
+}
+
+function getColor(id){
+  if(highlightSet.has(id)) return '#1D9E75';
+  if(searchPath.has(id)) return '#BA7517';
+  if(visitedSet.has(id)) return '#D85A30';
+  return '#185FA5';
+}
+
+function render(){
+  svg.innerHTML='';
+  if(!root){ updateStats(); return; }
+  const layout = layoutTree(root, W/2, 36, 150);
+  const pos = {};
+  layout.forEach(({node,x,y}) => pos[node.id]={x,y,node});
+
+  const defs = document.createElementNS('http://www.w3.org/2000/svg','defs');
+  svg.appendChild(defs);
+
+  layout.forEach(({node,x,y}) => {
+    if(node.left && pos[node.left.id]){
+      let {x:cx,y:cy}=pos[node.left.id];
+      let line=document.createElementNS('http://www.w3.org/2000/svg','line');
+      line.setAttribute('x1',x); line.setAttribute('y1',y);
+      line.setAttribute('x2',cx); line.setAttribute('y2',cy);
+      line.setAttribute('stroke','var(--color-border-secondary)');
+      line.setAttribute('stroke-width','1.5');
+      svg.appendChild(line);
+    }
+    if(node.right && pos[node.right.id]){
+      let {x:cx,y:cy}=pos[node.right.id];
+      let line=document.createElementNS('http://www.w3.org/2000/svg','line');
+      line.setAttribute('x1',x); line.setAttribute('y1',y);
+      line.setAttribute('x2',cx); line.setAttribute('y2',cy);
+      line.setAttribute('stroke','var(--color-border-secondary)');
+      line.setAttribute('stroke-width','1.5');
+      svg.appendChild(line);
+    }
+  });
+
+  layout.forEach(({node,x,y}) => {
+    let col = getColor(node.id);
+    let g = document.createElementNS('http://www.w3.org/2000/svg','g');
+    let c = document.createElementNS('http://www.w3.org/2000/svg','circle');
+    c.setAttribute('cx',x); c.setAttribute('cy',y); c.setAttribute('r',20);
+    c.setAttribute('fill',col); c.setAttribute('stroke','none');
+    let t = document.createElementNS('http://www.w3.org/2000/svg','text');
+    t.setAttribute('x',x); t.setAttribute('y',y+5);
+    t.setAttribute('text-anchor','middle'); t.setAttribute('font-size','12');
+    t.setAttribute('font-weight','500'); t.setAttribute('fill','#fff');
+    t.textContent = node.val;
+    g.appendChild(c); g.appendChild(t);
+    svg.appendChild(g);
+  });
+  updateStats();
+}
+
+function updateStats(){
+  document.getElementById('node-count').textContent = countNodes(root);
+  document.getElementById('tree-height').textContent = getHeight(root);
+  let mn = getMin(root); document.getElementById('tree-min').textContent = mn!==null?mn:'—';
+  let mx = getMax(root); document.getElementById('tree-max').textContent = mx!==null?mx:'—';
+}
+
+function log(msg){ document.getElementById('log-msg').textContent = msg; }
+
+function getVal(){
+  let v = parseInt(document.getElementById('val-input').value);
+  return isNaN(v)?null:v;
+}
+
+function clearAnim(){ if(animTimer){ clearTimeout(animTimer); animTimer=null; } highlightSet.clear(); visitedSet.clear(); searchPath.clear(); }
+
+function doInsert(){
+  let v=getVal(); if(v===null){log('Enter a number first!');return;}
+  clearAnim(); document.getElementById('traversal-out').style.display='none';
+  let existed = !!searchPath$(root,v,[]);
+  root = insert(root, v);
+  highlightSet = new Set([searchPath$(root,v,[])?.[searchPath$(root,v,[]).length-1]].filter(Boolean));
+  render();
+  log(existed ? `${v} already exists in the tree.` : `Inserted ${v}. BST property: left < node < right.`);
+  animTimer = setTimeout(()=>{highlightSet.clear();render();},1200);
+}
+
+function doDelete(){
+  let v=getVal(); if(v===null){log('Enter a number first!');return;}
+  clearAnim(); document.getElementById('traversal-out').style.display='none';
+  let path = searchPath$(root,v,[]);
+  if(!path){log(`${v} not found in the tree.`);return;}
+  root = deleteNode(root, v);
+  render();
+  log(`Deleted ${v}. If it had two children, replaced with in-order successor.`);
+}
+
+function doSearch(){
+  let v=getVal(); if(v===null){log('Enter a number first!');return;}
+  clearAnim(); document.getElementById('traversal-out').style.display='none';
+  let path = searchPath$(root,v,[]);
+  if(!path){log(`${v} not found. BST search is O(h) — h is tree height.`);render();return;}
+  let i=0;
+  searchPath = new Set(path.slice(0,1));
+  render();
+  function step(){
+    i++;
+    if(i<path.length){ searchPath.add(path[i]); render(); animTimer=setTimeout(step,400); }
+    else { highlightSet.add(path[path.length-1]); render(); log(`Found ${v}! Visited ${path.length} node(s). Path length = O(h).`); animTimer=setTimeout(()=>{searchPath.clear();highlightSet.clear();render();},2000); }
+  }
+  animTimer = setTimeout(step, 400);
+  log(`Searching for ${v}...`);
+}
+
+function doTraversal(type){
+  clearAnim();
+  document.getElementById('traversal-out').style.display='none';
+  if(!root){log('Tree is empty!');return;}
+  let order;
+  const descs = {
+    inorder: 'In-order (Left→Root→Right): gives sorted ascending output!',
+    preorder: 'Pre-order (Root→Left→Right): useful for copying/serializing the tree.',
+    postorder: 'Post-order (Left→Right→Root): useful for deleting nodes safely.',
+    bfs: 'BFS (Level by level): explores nodes layer by layer — queue-based.'
+  };
+  if(type==='inorder') order=inorder(root);
+  else if(type==='preorder') order=preorder(root);
+  else if(type==='postorder') order=postorder(root);
+  else order=bfs(root);
+  log(descs[type]);
+  let i=0;
+  const vals = order.map(n=>n.val);
+  function step(){
+    if(i<order.length){
+      visitedSet.add(order[i].id); render();
+      i++; animTimer=setTimeout(step,350);
+    } else {
+      let out = document.getElementById('traversal-out');
+      out.textContent = `Result: [${vals.join(', ')}]`;
+      out.style.display='block';
+      animTimer=setTimeout(()=>{visitedSet.clear();render();},2500);
+    }
+  }
+  step();
+}
+
+function clearTree(){
+  clearAnim(); root=null;
+  document.getElementById('traversal-out').style.display='none';
+  render(); log('Tree cleared. Start fresh!');
+}
+
+document.getElementById('val-input').addEventListener('keydown', e=>{ if(e.key==='Enter') doInsert(); });
+
+root = insert(root, 50); root = insert(root,30); root = insert(root,70);
+root = insert(root,20); root = insert(root,40); root = insert(root,60); root = insert(root,80);
+render();
+log('Sample tree loaded! Try Insert, Delete, Search, or the traversal buttons.');
+</script>
